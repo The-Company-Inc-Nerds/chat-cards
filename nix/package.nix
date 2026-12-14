@@ -25,6 +25,8 @@ python3Packages.buildPythonApplication {
   # chat-cards-video shells out to ffmpeg/ffprobe; pin them so the installed
   # command works without ffmpeg on the user's PATH.
   # chat-cards-overlay draws text, so it gets a known bold font too.
+  # ./server.nix builds the server without any of these arguments: one the
+  # server itself comes to need has to be added there as well.
   makeWrapperArgs = [
     "--prefix"
     "PATH"

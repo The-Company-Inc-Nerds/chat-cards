@@ -26,6 +26,10 @@
   in {
     packages.${system} = {
       chat-cards = pkgs.callPackage ./nix/package.nix {};
+      # The server alone: no video tools, and so no ffmpeg in the closure.
+      chat-cards-server = pkgs.callPackage ./nix/server.nix {
+        inherit (self.packages.${system}) chat-cards;
+      };
       default = self.packages.${system}.chat-cards;
     };
 
@@ -44,6 +48,25 @@
 
     checks.${system} = {
       package = self.packages.${system}.chat-cards;
+
+      # chat-cards-server exists for its closure. Its one command must run
+      # (`--help` gets as far as loading the server's modules and aiohttp), and
+      # neither ffmpeg nor the font may come back into the closure unnoticed.
+      server = let
+        server = self.packages.${system}.chat-cards-server;
+      in
+        pkgs.runCommand "chat-cards-server-closure" {
+          closure = pkgs.closureInfo {rootPaths = [server];};
+        } ''
+          [ "$(ls ${server}/bin)" = chat-cards ]
+          ${server}/bin/chat-cards --help >/dev/null
+          # (`! grep` would not do: errexit ignores a command negated with `!`.)
+          if grep -E 'ffmpeg|dejavu' "$closure/store-paths"; then
+            echo "chat-cards-server has the video tools' dependencies in its closure" >&2
+            exit 1
+          fi
+          touch "$out"
+        '';
 
       # The unit tests. They use fakes and loopback sockets only, so they run
       # inside the build sandbox; without this, nothing runs them but a person

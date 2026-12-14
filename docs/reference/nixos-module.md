@@ -1,5 +1,11 @@
 # NixOS module
 
+This page is about chat-cards as a service of a NixOS configuration. On a
+stream box that runs mailroom, the same server can be installed from mailroom's
+dashboard instead:
+[Running chat-cards as a mailroom plugin](../guides/mailroom-plugin.md) has the
+install and a table of what differs from this module.
+
 ## Using it
 
 ```nix
@@ -53,7 +59,7 @@ host whose secrets arrive after boot:
 | Option | Default | Notes |
 |---|---|---|
 | `enable` | `false` | |
-| `package` | built from this flake | |
+| `package` | built from this flake | the full package; `chat-cards-server` of this flake is the server without the video tools and without ffmpeg |
 | `address` | `"0.0.0.0"` | `"127.0.0.1"` when behind a proxy or `tailscale serve` |
 | `port` | `8787` | |
 | `openFirewall` | `false` | needed for the phone on the LAN |
@@ -61,10 +67,10 @@ host whose secrets arrive after boot:
 | `tokenFile` | `null` | shared token for `/scan`, `/overlay` and the API |
 | `pricechartingTokenFile` | `null` | PriceCharting API token; makes it the primary price source |
 | `report.url` | `null` | multichat `/api/turn-report` URL; see [the giveaway loop](../guides/giveaway-loop.md) |
-| `report.tokenFile` | `null` | bearer multichat requires there; unnecessary over loopback |
+| `report.tokenFile` | `null` | the bearer multichat asks for there once its `callbackToken` is set; not needed over loopback while it is not |
 | `segment` | `"pokemon"` | name, shortname or UUID; `null` to auto-detect |
 | `defaultPackSize` | `5` | what the scanner offers |
-| `pricing.period` | `"90d"` | see [pricing](pricing.md) |
+| `pricing.period` | `"1y"` | see [pricing](pricing.md) |
 | `pricing.listingType` | `"auction"` | `auction` / `fixed` / `both` |
 | `pricing.limit` | `50` | records per card |
 | `pricing.statistic` | `"median"` | `median` / `mean` / `latest` |
@@ -81,8 +87,9 @@ host whose secrets arrive after boot:
 `report.url` closes the giveaway loop: multichat draws a winner and opens a pack
 here, and every pack is POSTed back as its cards are scanned and priced. Both
 services usually share a box, so both calls stay on loopback and neither needs a
-token — multichat requires its `integrations.callbackToken` only from a
-non-loopback peer.
+token: a multichat with no `integrations.callbackToken` accepts reports from
+loopback, and from nowhere else. One that has the token set asks every caller
+for it, loopback included, and then `report.tokenFile` is needed here too.
 
 Neither unit needs ordering against the other. chat-cards resends the whole
 session when it starts and whenever multichat comes back from being away, so
@@ -222,4 +229,5 @@ API and write exactly one directory.
 that, serves both pages, keeps its state across `systemctl restart`, survives a
 burst of restarts without being parked, comes back after a clean exit, and
 catches multichat up on a pack it missed while it was down. It also runs the
-unit tests.
+unit tests, and builds `chat-cards-server` to check that its command runs and
+that neither ffmpeg nor the font is in its closure.

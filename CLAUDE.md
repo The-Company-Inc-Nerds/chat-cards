@@ -14,7 +14,7 @@ opus[1m], subscription-first — run it instead of `claude`.)
 .
 ├── flake.nix        # nixpkgs + antlers; devShells.default = ./shell.nix
 ├── shell.nix        # the dev shell: vibe (antlers) + git + gh + the helpers below
-├── nix/             # package.nix + module.nix (the NixOS service)
+├── nix/             # package.nix, server.nix (the server alone), module.nix (the service)
 ├── src/chat_cards/  # the app: server, CardSight + pokemontcg clients, state, UI
 ├── .envrc           # `use flake` (direnv auto-loads the shell)
 ├── .gitignore       # ignores .direnv, result, GIT_COMMIT_MSG, wiki-build, …
@@ -111,6 +111,69 @@ is pure and unit-tested in `tests/`, and the resend is tested against a loopback
 sink that goes down and comes back (stdlib `unittest`: `PYTHONPATH=src python -m
 unittest discover -s tests`; `nix flake check` runs the same suite as
 `checks.unit`).
+
+## The mailroom plugin (antlers)
+
+chat-cards also runs as a plugin of mailroom, the streaming daemon of the stream
+box. The plugin is not built in this repository. antlers
+(`github:CalamooseLabs/antlers`, `flakes/mailroom-plugins`) takes this flake as
+an input; its list (`catalogue.nix`) carries the plugin's settings, secrets,
+overlay and port, and its entry point (`plugins/chat-cards.nix`) turns them into
+this server's command line. `docs/guides/mailroom-plugin.md` is the operator's
+page.
+
+Nothing here tests the plugin. antlers' check
+`mailroom-plugin-chat-cards-contract` starts the built plugin on loopback, and
+it sees a change made here only after antlers has moved its lock. So make a
+change to any of the following with the plugin in mind:
+
+- **The package.** `packages.x86_64-linux.chat-cards`, its `bin/chat-cards` and
+  its `version` (antlers' list repeats the version; its catalogue check names
+  the line to edit when it moves). The wrapper has to keep `exec`ing Python, or
+  a stop would end the wrapper and leave the server. antlers overrides this
+  flake's inputs `nixpkgs` and `antlers` by name. `chat-cards-server`
+  (`nix/server.nix`) is the same server without the video tools and without
+  ffmpeg, for antlers to move to: what the server comes to need at run time
+  has to reach that package too.
+- **Flags, each passed as one `--flag=value` argument.** `--host`, `--port`,
+  `--state-dir`, `--segment` (empty and `auto` both mean "detect"),
+  `--pack-size`, `--rate-limit` (0 is "no limit"), `--pricing-period`,
+  `--pricing-listing-type`, `--pricing-limit`, `--pricing-statistic`,
+  `--bulk-value`, `--report-url`, and the switches `--mock`,
+  `--no-pricing-fallbacks` and `--keep-unmatched`. antlers' list repeats the
+  defaults and the choices of the two selects: a renamed flag, a removed choice
+  or a changed default needs the matching change there.
+- **File flags.** `--api-key-file`, `--pricecharting-token-file` and
+  `--report-token-file`: read once at start, trimmed, and a file of only white
+  space is no secret. antlers names one only when its secret is set.
+- **Never passed.** `--token-file`: the plugin offers no access token, because
+  mailroom's overlay address cannot carry one. Also `--api-key`, `--api-base`,
+  `--tls-cert` and `--tls-key`.
+- **The environment.** The entry point removes every variable and the
+  credential directory `config.py` reads, so that the settings and secrets are
+  the only source: `CREDENTIALS_DIRECTORY` (the credentials `api-key`, `token`,
+  `pricecharting-token`, `report-token`, which win over the file flags),
+  `CARDSIGHTAI_API_KEY`, `CHAT_CARDS_HOST`, `CHAT_CARDS_PORT`,
+  `CHAT_CARDS_STATE_DIR`, `CHAT_CARDS_API_BASE`, `CHAT_CARDS_SEGMENT`,
+  `CHAT_CARDS_API_KEY_FILE`, `CHAT_CARDS_TOKEN_FILE`,
+  `CHAT_CARDS_PRICECHARTING_TOKEN_FILE`, `CHAT_CARDS_REPORT_URL`,
+  `CHAT_CARDS_REPORT_TOKEN_FILE` and `CHAT_CARDS_REPORT_TOKEN`. A variable or a
+  credential name that the server newly reads is not on antlers' list yet: say
+  so in the pull request.
+- **`--state-dir`.** It wins over `STATE_DIRECTORY` (which the plugin sets to
+  the same directory), it is a symlink under mailroom's unit, and it is the only
+  place the server may write.
+- **`/healthz`.** 200 without a token, as soon as the port is bound and with no
+  upstream reached. mailroom asks it every 15 s to decide whether the plugin
+  runs; antlers' tests read `ok`, `mock` and `cardsight_key`.
+- **`/overlay` and `/scan`.** 200 to a plain GET with no token and no header.
+  They are the plugin's overlay and its page.
+- **SIGTERM.** The server ends with status 0 and its port closed, well inside
+  antlers' 10 s and mailroom's 15 s, also with a WebSocket client that never
+  answers the close (`_on_shutdown`, `shutdown_timeout`).
+- **The start.** It needs no Internet (the contract check has loopback only),
+  and without a key and without `--mock` the server still starts and warns. The
+  entry point is what refuses that case, with exit status 78.
 
 ## Committing: write the message, never run `git commit`
 
