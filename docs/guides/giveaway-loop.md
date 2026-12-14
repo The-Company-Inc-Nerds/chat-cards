@@ -143,9 +143,11 @@ again.
 
 ## Tokens
 
-Over loopback, neither side needs one. multichat accepts unauthenticated reports
-from loopback and requires `integrations.callbackToken` only from anywhere else;
-chat-cards on a trusted LAN typically runs without a `--token` of its own.
+Over loopback, neither side needs one. A multichat with no
+`integrations.callbackToken` accepts reports from loopback, and from nowhere
+else. Once that token is set, multichat asks every caller for it, loopback
+included, and chat-cards has to be given it as well. chat-cards on a trusted LAN
+typically runs without a `--token-file` of its own.
 
 Split the two across machines and both halves need a token: set
 `integrations.callbackToken` on multichat and pass it here with

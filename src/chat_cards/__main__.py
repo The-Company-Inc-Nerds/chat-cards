@@ -6,6 +6,7 @@ import logging
 
 from aiohttp import web
 
+from .accesslog import FILTERED_LOGGERS, AccessLogger, TokenFilter
 from .config import Config, config_from_args
 from .server import create_app, ssl_context
 
@@ -31,6 +32,12 @@ def main() -> None:
         level=logging.INFO,
         format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
     )
+    # aiohttp's own lines about a request it refused, its WebSocket warnings
+    # and asyncio's report of a failed task quote what a client sent, ?token=
+    # and all (accesslog.py). In place before the server takes a request.
+    hide_tokens = TokenFilter()
+    for name in FILTERED_LOGGERS:
+        logging.getLogger(name).addFilter(hide_tokens)
     config = config_from_args()
     log.info("state    %s", config.state_dir)
     _describe(config)
@@ -41,6 +48,9 @@ def main() -> None:
         port=config.port,
         ssl_context=ssl_context(config),
         print=None,
+        # aiohttp's line per request, less the health checks that worked and
+        # with the value of every ?token= hidden (accesslog.py).
+        access_log_class=AccessLogger,
         # How long a request still in flight gets to finish when the service is
         # stopped. The default is a minute, which is a minute of no overlay on
         # every restart that catches a slow client.

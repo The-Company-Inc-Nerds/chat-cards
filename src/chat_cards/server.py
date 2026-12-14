@@ -11,6 +11,7 @@ from typing import Any
 
 from aiohttp import WSCloseCode, WSMsgType, web
 
+from .accesslog import redact_query
 from .cardsight import CardSightClient, CardSightError, MAX_UPLOAD_BYTES, Valuation
 from .config import Config
 from .mock import MockCardSightClient
@@ -690,7 +691,7 @@ async def _on_startup(app: web.Application) -> None:
         reporter = Reporter(app["store"], config.report_url, config.report_token)
         await reporter.start()
         app["reporter"] = reporter
-        log.info("Reporting pack summaries to %s", config.report_url)
+        log.info("Reporting pack summaries to %s", redact_query(config.report_url))
 
     _spawn(app, _check_upstreams(app))
 
