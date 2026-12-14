@@ -26,7 +26,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 from aiohttp import web  # noqa: E402
 
-from _support import Upstream, until  # noqa: E402
+from _support import Upstream, free_port, until  # noqa: E402
 from chat_cards import reporter as reporter_module  # noqa: E402
 from chat_cards.reporter import Reporter, pack_summary  # noqa: E402
 from chat_cards.state import Store  # noqa: E402
@@ -456,6 +456,62 @@ class ReporterTests(unittest.TestCase):
             finally:
                 await reporter.close()
                 await sink.down()
+
+        asyncio.run(run())
+
+
+class ReportUrlInTheLogTests(unittest.TestCase):
+    """multichat also takes its callbackToken as ?token=, so a report URL can carry it."""
+
+    SECRET = "s3cret-report"
+
+    def test_the_token_is_sent_but_not_logged(self) -> None:
+        async def run() -> None:
+            tokens: list[str | None] = []
+
+            async def refuse(request: web.Request) -> web.Response:
+                tokens.append(request.query.get("token"))
+                return web.Response(status=403, text="Forbidden: bad or missing callback token\n")
+
+            store, sink = new_store(), Sink(refuse)
+            pack = await store.open_pack(5, "Ann", None)
+            await sink.up()
+            reporter = Reporter(store, f"{sink.target}?token={self.SECRET}", None, retry_delays=(0.02,))
+            with self.assertLogs("chat_cards.reporter", level="DEBUG") as logs:
+                await reporter.start()
+                try:
+                    await until(lambda: len(tokens) >= 2)
+                    sink.respond = sink._ok
+                    await until(lambda: any("Resent" in line for line in logs.output))
+                finally:
+                    await reporter.close()
+                    await sink.down()
+            self.assertTrue(whole(store, sink, pack.id))
+            self.assertEqual(set(tokens), {self.SECRET})
+            self.assertNotIn(self.SECRET, "\n".join(logs.output))
+            # Each kind of line names the URL: the first miss, a refusal, the catch-up.
+            for fragment in ("not taking pack reports at", "→ HTTP 403", "Resent 1 pack summaries to"):
+                line = next(line for line in logs.output if fragment in line)
+                self.assertIn(f"{sink.target}?token=REDACTED", line)
+
+        asyncio.run(run())
+
+    def test_nor_when_the_client_quotes_the_url_in_its_error(self) -> None:
+        # No scheme: aiohttp refuses the URL, and its error is the URL itself.
+        async def run() -> None:
+            store = new_store()
+            await store.open_pack(5, "Ann", None)
+            url = f"127.0.0.1:{free_port()}/api/turn-report?token={self.SECRET}"
+            reporter = Reporter(store, url, None, retry_delays=(0.02,))
+            with self.assertLogs("chat_cards.reporter", level="DEBUG") as logs:
+                await reporter.start()
+                try:
+                    await until(lambda: len([line for line in logs.output if "failed:" in line]) >= 2)
+                finally:
+                    await reporter.close()
+            self.assertNotIn(self.SECRET, "\n".join(logs.output))
+            failed = next(line for line in logs.output if "failed:" in line)
+            self.assertTrue(failed.endswith("/api/turn-report?token=REDACTED"), failed)
 
         asyncio.run(run())
 

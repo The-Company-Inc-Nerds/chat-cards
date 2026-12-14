@@ -306,11 +306,13 @@ refused, and `null` while there is no verdict; `checks` says whether a `null`
 is final. [Setup](setup.md#2-run-it) has the details. A refused key is not asked
 about again: save the right one and restart the plugin.
 
-*Log* on the card shows the server's output. chat-cards writes one line for
-every HTTP request, mailroom's own health check included (one every 15 s), so
-the lines of the start leave the dashboard's view of the newest 200 lines
-within an hour. `/healthz` keeps the verdict on the keys, and the journal on
-the box keeps the lines:
+*Log* on the card shows the server's output: its own messages and one line for
+every HTTP request, except a health check that succeeded. mailroom asks
+`/healthz` every 15 s, and a line for each of those would push the lines of the
+start out of the dashboard's view of the newest 200 lines within an hour. A
+health check that fails is written. `/healthz` keeps the verdict on the keys,
+and the journal on the box keeps every line the server writes, which leaves
+out the same health checks:
 
 ```bash
 journalctl --namespace mailroom-plugins -u mailroom-plugin@chat-cards.service

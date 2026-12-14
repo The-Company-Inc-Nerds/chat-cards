@@ -104,8 +104,10 @@ take (`Subscription.overflowed`) — one POST at a time, live events first
 (multichat upserts by pack id, so resending is idempotent). Enable with `--report-url URL` + `CHAT_CARDS_REPORT_TOKEN`
 (or `--report-token-file`), or `services.chat-cards.report.url` /
 `report.tokenFile` on NixOS; it runs in mock mode too, so the whole
-giveaway→pack→ledger loop can be rehearsed offline. No token is needed when both
-services share a box — multichat accepts unauthenticated reports over loopback.
+giveaway→pack→ledger loop can be rehearsed offline. Two services on one box need
+no token while multichat has no `integrations.callbackToken`: it then accepts
+reports from loopback, and from nowhere else. Once that token is set, multichat
+asks every caller for it, loopback included.
 `docs/guides/giveaway-loop.md` is the operator-facing version. `pack_summary()`
 is pure and unit-tested in `tests/`, and the resend is tested against a loopback
 sink that goes down and comes back (stdlib `unittest`: `PYTHONPATH=src python -m

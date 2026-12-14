@@ -179,6 +179,27 @@ would rather have a quieter log than a shorter gap can choose its own pace:
 systemd.services.chat-cards.serviceConfig.RestartMaxDelaySec = 30;
 ```
 
+## Log
+
+The unit's output goes to the journal (`journalctl -u chat-cards`): the
+server's own messages and a line for every HTTP request, except a `GET` or
+`HEAD` of `/healthz` that succeeded, so that a monitor asking every few seconds
+does not bury the rest. In those lines the value of a `token` query parameter,
+in the request and in the Referer, is written as `REDACTED`: with `tokenFile`
+set the pages are opened with `?token=…`, and the asset and API requests such a
+page makes send that address as their Referer.
+
+A request that aiohttp, the server's HTTP library, refuses as malformed, for
+example one with a control character in its address or with a line over 8190
+bytes, has the line `"UNKNOWN / HTTP/1.0" 400`. aiohttp also logs an error for
+it. That line names the error and its status code, for example
+`aiohttp.http_exceptions.InvalidURLError: 400`, and leaves out aiohttp's
+message, which quotes the raw request line or header. For a malformed method in
+the first request on a connection, for example TLS sent to a plain HTTP port,
+aiohttp logs that line at debug level, which the unit does not write. In
+aiohttp's warnings about a WebSocket request and in asyncio's report of a task
+that failed, a `token` value is written as `REDACTED`.
+
 ## State
 
 Session state, the producer's captured photos and the catalog-image cache live in

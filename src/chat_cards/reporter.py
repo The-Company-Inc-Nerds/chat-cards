@@ -25,6 +25,7 @@ from typing import Any, Sequence
 
 import aiohttp
 
+from .accesslog import redact_query, redact_text
 from .state import Subscription
 
 log = logging.getLogger(__name__)
@@ -122,6 +123,10 @@ class Reporter:
     ) -> None:
         self._store = store
         self._url = url
+        # The URL as the log shows it. multichat also takes its callbackToken
+        # as ?token=, so a URL can carry it; --report-token-file is the way
+        # that keeps it out of the URL.
+        self._shown_url = redact_query(url)
         self._token = token
         self._retry_delays = tuple(retry_delays)
         self._queue: Subscription | None = None
@@ -253,7 +258,7 @@ class Reporter:
                     log.warning(
                         "multichat is not taking pack reports at %s — retrying, and "
                         "every pack will be resent once it answers",
-                        self._url,
+                        self._shown_url,
                     )
                 self._fell_behind()
                 self._attempts += 1
@@ -263,7 +268,7 @@ class Reporter:
                 return  # back to the queue: a live event may be waiting
 
         if self._resent or self._attempts:
-            log.info("Resent %d pack summaries to %s", self._resent, self._url)
+            log.info("Resent %d pack summaries to %s", self._resent, self._shown_url)
         self._owed = False
         self._backlog = None
         self._snapshot = None
@@ -304,10 +309,11 @@ class Reporter:
                 if resp.status >= 400:
                     body = await resp.text()
                     log.log(
-                        level, "turn-report POST %s → HTTP %s %s", self._url, resp.status, body[:200]
+                        level, "turn-report POST %s → HTTP %s %s", self._shown_url, resp.status, body[:200]
                     )
                     return False
                 return True
         except Exception as exc:  # a down/unreachable multichat must not stop the reveal
-            log.log(level, "turn-report POST to %s failed: %s", self._url, exc)
+            # Some client errors quote the URL they were given.
+            log.log(level, "turn-report POST to %s failed: %s", self._shown_url, redact_text(str(exc)))
             return False

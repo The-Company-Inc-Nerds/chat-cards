@@ -103,9 +103,10 @@ in {
           `/api/turn-report` (its `integrations.callbackToken`). Passed through
           systemd's `LoadCredential=`, so it never enters the Nix store.
 
-          Only needed when multichat is on another host: multichat accepts
-          unauthenticated reports over loopback, so two services on the same box
-          need no token at all.
+          Needed once multichat has `integrations.callbackToken` set: it then
+          asks every caller for that token, loopback included. A multichat
+          without one accepts reports from loopback and from nowhere else, so
+          two services on one box need no token only while it stays unset.
         '';
       };
     };
